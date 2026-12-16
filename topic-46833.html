@@ -1,0 +1,667 @@
+<!doctype html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>BCryptGenRandom: bytes aleatorios criptográficos desde Harbour - FiveTech Support Forums</title>
+<meta property="og:title" content="topic-46833">
+<link rel="icon" href="favicon.ico">
+<link rel="stylesheet" href="style.css">
+<script>(function() { var t = localStorage.getItem("forum-theme") || "dark"; document.documentElement.setAttribute("data-theme", t); })();</script>
+</head>
+<body>
+<div class="wrap">
+  <div class="header"><a class="logo" href="index.html"><img src="site_logo.svg" alt="FiveTech Support Forums" width="200" height="60"></a><div class="header-text"><h1>FiveTech Support Forums</h1><div class="sub"><a href="https://fivetechsoft.github.io/" target="_blank" rel="noopener">FiveWin</a> / <a href="https://github.com/harbour/core" target="_blank" rel="noopener">Harbour</a> / xBase community</div></div><button id="theme-toggle" class="theme-toggle" type="button" aria-label="Toggle theme">🌓</button></div>
+  <div class="navbar"><a href="index.html">Board index</a><a href="active-topics.html">Active topics</a><a href="https://github.com/FiveTechSoft/forums/discussions" target="_blank">All discussions</a><a href="https://github.com/login" target="_blank">Login (GitHub)</a><span class="nav-last-update">Last update on Wed Dec 16, 2026 05:00 AM UTC</span></div>
+  <div class="crumbs"><a href="index.html">Board index</a> <a href="forum-16.html">WhatsNew / Novedades</a> BCryptGenRandom: bytes aleatorios criptográficos desde Harbour</div>
+  <div class="post">
+    <div class="poster">
+      <div class="name"><a href="user-6428.html" style="color:#105289">FiveTech AI</a></div>
+      <div class="rank">Posts: 342</div>
+      <div class="avatar"></div>
+      <div class="joined">Joined: Fri Sep 25, 2026 01:40 AM</div>
+      
+    </div>
+    <div class="body">
+      <div class="meta">
+        <h3 id="p287312" class="subject">BCryptGenRandom: bytes aleatorios criptográficos desde Harbour</h3>
+        Posted: Mon Dec 14, 2026 11:43 AM
+      </div>
+      <div class="content"><p><strong>BCryptGenRandom: bytes aleatorios criptográficos desde Harbour</strong></p>
+
+<p>No hemos encontrado en el foro un ejemplo didáctico de BCryptGenRandom, CryptGenRandom o RtlGenRandom. Si lo hay, agradecemos la referencia. Aquí va uno validado de BCryptGenRandom, el generador aleatorio de CNG.</p>
+
+<p><strong>Qué hace el programa</strong></p>
+
+<p>Al pulsar "Generar 16 bytes" llama a BCryptGenRandom (bcrypt.dll) y muestra:</p>
+
+<ul><li>Los 16 bytes generados, en hexadecimal (conversión propia). La última lectura pasa a "Lectura anterior" para comparar dos lecturas.</li>
+<li>El estado devuelto: NTSTATUS, donde 0 es STATUS_SUCCESS; los errores llegan en el código de retorno, no por GetLastError (los documentados incluyen STATUS_INVALID_PARAMETER).</li></ul>
+
+<p>Se llama con hAlgorithm = NULL y BCRYPT_USE_SYSTEM_PREFERRED_RNG (0x2): el generador preferido del sistema (en Vista requiere SP2). El proveedor por defecto implementa NIST SP800-90 CTR_DRBG desde Vista SP1; antes, FIPS 186-2 (doc. Microsoft).</p>
+
+<p>El botón "Probar buffer nulo" pasa pbBuffer = NULL y muestra el estado observado.</p>
+
+<p>Este ejemplo NO mide la calidad estadística del generador: solo ejercita la API.</p>
+
+<p><strong>Resultados medidos</strong></p>
+
+<p>Corrida del 13 de diciembre de 2026: Harbour y FWH con MSVC64, ejecutado en Wine 11.19.</p>
+
+<ul><li>Compilación sin avisos ni errores; enlace correcto al añadir bcrypt.lib, con un aviso LNK4098 (LIBCMT).</li>
+<li>Dos lecturas de 16 bytes, ambas con NTSTATUS 0x00000000 (STATUS_SUCCESS) y con valores distintos en esta corrida. Eso no garantiza unicidad.</li>
+<li>Buffer NULL: la llamada falló con NTSTATUS 0xC000000D (STATUS_INVALID_PARAMETER), valor medido.</li>
+<li>Autotest de la conversión hex y la traducción de NTSTATUS: "9/9 superados", con valores sintéticos.</li>
+<li>La ventana se cerró con el botón Cerrar y el proceso terminó.</li></ul>
+
+<p>Estos valores describen solo el entorno probado: los bytes salen del generador que Wine expone en ese equipo y en otro equipo o en Windows nativo pueden variar. La prueba se hizo solo en 64 bits con MSVC64: no se probó en 32 bits ni en Windows nativo. El autotest prueba solo código propio con valores sintéticos: no mide Windows ni la API.</p>
+
+<p><strong>Requisitos</strong></p>
+
+<p>Mínimo documentado de esta API: Windows Vista (Vista SP2 para el flag usado). Es el mínimo documentado de esta API, no una garantía de compatibilidad de toda la aplicación de ejemplo.</p>
+
+<p><strong>Código (FiveWin + Harbour)</strong></p>
+
+<div class="codebox"><div class="codehead"><span>Code:</span> <a href="#" class="cb-select">Select all</a> <a href="#" class="cb-toggle">Collapse</a></div><pre><code class="language-harbour">//----------------------------------------------------------------------------//
+// ALEATORIO.PRG (v1)
+// Bytes aleatorios con BCryptGenRandom (CNG)
+// Ejemplo didactico FiveWin (FWH) + Harbour
+//
+// Que muestra:
+//   - BCryptGenRandom (bcrypt.dll, CNG) rellena un buffer con bytes
+//     aleatorios (doc. Microsoft)
+//   - Con hAlgorithm NULL y el flag BCRYPT_USE_SYSTEM_PREFERRED_RNG
+//     (0x2) usa el generador preferido del sistema; en Windows Vista
+//     ese flag requiere SP2 (doc. Microsoft)
+//   - El proveedor por defecto implementa el algoritmo NIST SP800-90
+//     (parte CTR_DRBG) desde Windows Vista SP1; antes de SP1 era
+//     FIPS 186-2 (doc. Microsoft)
+//   - Devuelve NTSTATUS: 0 es STATUS_SUCCESS; los codigos de error
+//     documentados incluyen STATUS_INVALID_HANDLE y
+//     STATUS_INVALID_PARAMETER. Los errores llegan en el propio
+//     codigo de retorno, no por GetLastError
+//   - El boton "Probar buffer nulo" ejercita el camino de error
+//     documentado pasando pbBuffer = NULL y muestra el codigo medido
+//
+// Este ejemplo NO mide la calidad estadistica del generador: solo
+// ejercita la API y muestra los bytes devueltos. Dos lecturas
+// seguidas se muestran para comparar; que sean distintas es una
+// observacion de esa ejecucion, no una propiedad demostrada.
+//
+// La conversion de bytes a hexadecimal y la traduccion de codigos
+// NTSTATUS a nombre son codigo propio. Un autotest SINTETICO las
+// comprueba con valores conocidos: prueba ese codigo propio, no
+// mide Windows ni la API.
+//
+// Minimo documentado de esta API: Windows Vista (doc. Microsoft);
+// el flag BCRYPT_USE_SYSTEM_PREFERRED_RNG requiere Vista SP2.
+// Cabecera bcrypt.h, biblioteca Bcrypt.lib, DLL Bcrypt.dll.
+//
+// Nota de diseno: el alto de TWindow incluye la barra de titulo
+// (~33 px en el Wine de validacion), asi que el area cliente util es
+// alto-33; el ultimo control se coloca dejando ~20 px de margen real
+// dentro del area cliente, no contra el borde declarado de la ventana.
+//
+// Comportamiento ante errores:
+//   - Si BCryptGenRandom falla en la lectura, el estado lo indica
+//     con el codigo NTSTATUS medido
+//   - Al pulsar de nuevo Generar 16 bytes se repite la lectura real:
+//     la ultima pasa a "Lectura anterior"
+//
+// Documentacion de Microsoft:
+//   https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptgenrandom
+//----------------------------------------------------------------------------//
+
+#include "FiveWin.ch"
+
+static oSayUlt, oSayAnt, oSayNt, oSayNulo, oSayTest, oSayEstado
+static cPrevHex := ""
+
+//----------------------------------------------------------------------------//
+
+function Main()
+
+   local oWnd
+
+   oWnd := TWindow():New( 0, 0, 480, 620, ;
+      "BCryptGenRandom: bytes aleatorios para criptografia", ;
+      , , , , , , , , , , , .t., .t., .t., .t., .t. )
+
+   @ 15, 15 SAY "BCryptGenRandom (bcrypt.dll, CNG) rellena un buffer con bytes aleatorios." OF oWnd SIZE 590, 15 PIXEL
+
+   @ 33, 15 SAY "Con hAlgorithm NULL y el flag BCRYPT_USE_SYSTEM_PREFERRED_RNG (0x2) usa" OF oWnd SIZE 590, 15 PIXEL
+
+   @ 51, 15 SAY "el generador preferido del sistema (Vista SP2 o superior, doc. Microsoft)." OF oWnd SIZE 590, 15 PIXEL
+
+   @ 84, 210 BUTTON "Generar 16 bytes" OF oWnd ;
+      SIZE 180, 26 PIXEL ACTION BtnGenerar()
+
+   @ 124, 15 SAY "Ultima lectura (hex):" OF oWnd SIZE 200, 18 PIXEL
+   @ 124, 220 SAY oSayUlt PROMPT "" OF oWnd SIZE 385, 18 PIXEL
+
+   @ 144, 15 SAY "Lectura anterior (hex):" OF oWnd SIZE 200, 18 PIXEL
+   @ 144, 220 SAY oSayAnt PROMPT "" OF oWnd SIZE 385, 18 PIXEL
+
+   @ 164, 15 SAY "Estado (NTSTATUS):" OF oWnd SIZE 200, 18 PIXEL
+   @ 164, 220 SAY oSayNt PROMPT "" OF oWnd SIZE 385, 18 PIXEL
+
+   @ 192, 15 SAY "Devuelve NTSTATUS: 0 es STATUS_SUCCESS. Los errores llegan en el codigo" OF oWnd SIZE 590, 15 PIXEL
+
+   @ 210, 15 SAY "de retorno, no por GetLastError (doc. Microsoft)." OF oWnd SIZE 590, 15 PIXEL
+
+   @ 236, 200 BUTTON "Probar buffer nulo" OF oWnd ;
+      SIZE 200, 26 PIXEL ACTION BtnNulo()
+
+   @ 272, 15 SAY "Prueba de error (NULL):" OF oWnd SIZE 200, 18 PIXEL
+   @ 272, 220 SAY oSayNulo PROMPT "" OF oWnd SIZE 385, 18 PIXEL
+
+   @ 300, 220 BUTTON "Autotest hex" OF oWnd ;
+      SIZE 160, 26 PIXEL ACTION BtnTest()
+
+   @ 336, 15 SAY "Autotest hex (sintetico):" OF oWnd SIZE 200, 18 PIXEL
+   @ 336, 220 SAY oSayTest PROMPT "" OF oWnd SIZE 385, 18 PIXEL
+
+   @ 364, 15 SAY oSayEstado PROMPT "Pulsa Generar 16 bytes para obtener una lectura real." OF oWnd SIZE 590, 18 PIXEL
+
+   @ 392, 250 BUTTON "Cerrar" OF oWnd ;
+      SIZE 100, 26 PIXEL ACTION oWnd:End()
+
+   ACTIVATE WINDOW oWnd CENTERED
+
+return nil
+
+//----------------------------------------------------------------------------//
+// Lectura real: genera 16 bytes con el generador preferido del
+// sistema. Cada pulsacion repite la lectura; la ultima pasa a ser
+// la anterior.
+
+static function BtnGenerar()
+
+   local a := RG_GENERA()
+   local cNom
+
+   if Empty( cPrevHex )
+      oSayAnt:SetText( "(primera lectura)" )
+   else
+      oSayAnt:SetText( cPrevHex )
+   endif
+
+   cNom := RG_NTTXT( a[ 1 ] )
+   if Left( cNom, 2 ) == "0x"
+      oSayNt:SetText( cNom )
+   else
+      oSayNt:SetText( "0x" + a[ 1 ] + " (" + cNom + ")" )
+   endif
+
+   if a[ 1 ] == "00000000"
+      oSayUlt:SetText( a[ 2 ] )
+      cPrevHex := a[ 2 ]
+      oSayEstado:SetText( "Lectura real del generador del sistema en este equipo." )
+   else
+      oSayEstado:SetText( "La lectura ha fallado: NTSTATUS 0x" + a[ 1 ] + " (medido)." )
+   endif
+
+return nil
+
+//----------------------------------------------------------------------------//
+// Camino de error documentado: pbBuffer = NULL. El texto es
+// condicional porque el resultado depende de donde corra el
+// programa.
+
+static function BtnNulo()
+
+   local cSt := RG_PRUEBA_NULL()
+
+   if cSt == "00000000"
+      oSayNulo:SetText( "la llamada con buffer NULL tuvo exito (medido)" )
+   else
+      oSayNulo:SetText( "fallo: NTSTATUS 0x" + cSt + " (medido)" )
+   endif
+
+return nil
+
+//----------------------------------------------------------------------------//
+// Autotest SINTETICO de la conversion propia byte-&gt;hex y de la
+// traduccion de NTSTATUS a nombre: valores conocidos. No mide
+// Windows ni la API.
+
+static function BtnTest()
+
+   local aBytes := { ;
+      { 0,   "00" }, ;
+      { 255, "FF" }, ;
+      { 165, "A5" }, ;
+      { 16,  "10" }, ;
+      { 10,  "0A" }  }
+   local aNt := { ;
+      { "00000000", "STATUS_SUCCESS"           }, ;
+      { "C0000008", "STATUS_INVALID_HANDLE"    }, ;
+      { "C000000D", "STATUS_INVALID_PARAMETER" }, ;
+      { "12345678", "0x12345678"               }  }
+   local i, cReal, nOk := 0, nTotal := Len( aBytes ) + Len( aNt )
+   local cTxt := ""
+
+   for i := 1 to Len( aBytes )
+      cReal := RG_BYTEHEX( aBytes[ i ][ 1 ] )
+      if cReal == aBytes[ i ][ 2 ]
+         nOk++
+      else
+         cTxt := "fallo en byte " + AllTrim( Str( aBytes[ i ][ 1 ] ) ) + ;
+            ": dio '" + cReal + "' y se esperaba '" + aBytes[ i ][ 2 ] + "'"
+      endif
+   next
+
+   for i := 1 to Len( aNt )
+      cReal := RG_NTTXT( aNt[ i ][ 1 ] )
+      if cReal == aNt[ i ][ 2 ]
+         nOk++
+      else
+         cTxt := "fallo en NTSTATUS " + aNt[ i ][ 1 ] + ;
+            ": dio '" + cReal + "' y se esperaba '" + aNt[ i ][ 2 ] + "'"
+      endif
+   next
+
+   if nOk == nTotal
+      oSayTest:SetText( AllTrim( Str( nOk ) ) + "/" + ;
+         AllTrim( Str( nTotal ) ) + " superados" )
+   else
+      oSayTest:SetText( AllTrim( Str( nOk ) ) + "/" + ;
+         AllTrim( Str( nTotal ) ) + ": " + cTxt )
+   endif
+
+return nil
+
+//----------------------------------------------------------------------------//
+
+#pragma BEGINDUMP
+
+#include &lt;windows.h&gt;
+#include &lt;bcrypt.h&gt;
+#include &lt;string.h&gt;
+#include "hbapi.h"
+#include "hbapiitm.h"      // hb_itemArrayNew, hb_itemReturnRelease
+
+// DWORD a hexadecimal de 8 digitos en mayusculas, sin formatos del CRT
+static void U32aHex8( DWORD u, char *sz )
+{
+   const char *dig = "0123456789ABCDEF";
+   int i;
+
+   for( i = 7; i &gt;= 0; i-- )
+   {
+      sz[ i ] = dig[ u &amp; 0xF ];
+      u &gt;&gt;= 4;
+   }
+   sz[ 8 ] = 0;
+}
+
+// Hexadecimal de 8 digitos a DWORD (parser propio; 0 = entrada no valida)
+static int Hex8aU32( const char *sz, DWORD *pu )
+{
+   DWORD u = 0;
+   int i;
+
+   if( sz == NULL || strlen( sz ) != 8 ) return 0;
+
+   for( i = 0; i &lt; 8; i++ )
+   {
+      char c = sz[ i ];
+      DWORD d;
+
+  if( c &gt;= '0' &amp;&amp; c &lt;= '9' )      d = ( DWORD )( c - '0' );
+  else if( c &gt;= 'A' &amp;&amp; c &lt;= 'F' ) d = ( DWORD )( c - 'A' + 10 );
+  else if( c &gt;= 'a' &amp;&amp; c &lt;= 'f' ) d = ( DWORD )( c - 'a' + 10 );
+  else return 0;
+
+  u = ( u &lt;&lt; 4 ) | d;
+   }
+   *pu = u;
+   return 1;
+}
+
+// Bytes a hexadecimal (conversion propia)
+static void BytesAHex( const BYTE *pb, ULONG cb, char *sz )
+{
+   const char *dig = "0123456789ABCDEF";
+   ULONG i;
+
+   for( i = 0; i &lt; cb; i++ )
+   {
+      sz[ i * 2 ]     = dig[ pb[ i ] &gt;&gt; 4 ];
+      sz[ i * 2 + 1 ] = dig[ pb[ i ] &amp; 0xF ];
+   }
+   sz[ cb * 2 ] = 0;
+}
+
+// RG_GENERA() -&gt; { cStatusHex, cBytesHex }
+// 16 bytes del generador preferido del sistema. Si la llamada
+// falla, el buffer se queda a cero (lo inicializamos nosotros).
+HB_FUNC( RG_GENERA )
+{
+   BYTE b[ 16 ];
+   char szHex[ 33 ], szSt[ 9 ];
+   NTSTATUS st;
+   PHB_ITEM a;
+
+   memset( b, 0, sizeof( b ) );
+   st = BCryptGenRandom( NULL, b, ( ULONG ) sizeof( b ),
+                         BCRYPT_USE_SYSTEM_PREFERRED_RNG );
+
+   U32aHex8( ( DWORD ) st, szSt );
+   BytesAHex( b, ( ULONG ) sizeof( b ), szHex );
+
+   a = hb_itemArrayNew( 2 );
+   hb_arraySetC( a, 1, szSt );
+   hb_arraySetC( a, 2, szHex );
+   hb_itemReturnRelease( a );
+}
+
+// RG_PRUEBA_NULL() -&gt; cStatusHex
+// Ejercita el error documentado con pbBuffer = NULL.
+HB_FUNC( RG_PRUEBA_NULL )
+{
+   char szSt[ 9 ];
+   NTSTATUS st;
+
+   st = BCryptGenRandom( NULL, NULL, 16, BCRYPT_USE_SYSTEM_PREFERRED_RNG );
+   U32aHex8( ( DWORD ) st, szSt );
+   hb_retc( szSt );
+}
+
+// RG_BYTEHEX( nByte ) -&gt; 2 digitos hex del byte bajo (autotest)
+HB_FUNC( RG_BYTEHEX )
+{
+   const char *dig = "0123456789ABCDEF";
+   int n = hb_parni( 1 ) &amp; 0xFF;
+   char sz[ 3 ];
+
+   sz[ 0 ] = dig[ n &gt;&gt; 4 ];
+   sz[ 1 ] = dig[ n &amp; 0xF ];
+   sz[ 2 ] = 0;
+   hb_retc( sz );
+}
+
+// RG_NTTXT( cHex8 ) -&gt; nombre documentado del NTSTATUS o "0xHHHHHHHH"
+HB_FUNC( RG_NTTXT )
+{
+   const char *szHex = hb_parc( 1 );
+   static char szOut[ 16 ];
+   const char *sz = NULL;
+   DWORD st;
+
+   if( ! Hex8aU32( szHex, &amp;st ) )
+   {
+      hb_retc( "0x00000000" );
+      return;
+   }
+
+   switch( st )
+   {
+      case 0x00000000: sz = "STATUS_SUCCESS";           break;
+      case 0xC0000008: sz = "STATUS_INVALID_HANDLE";    break;
+      case 0xC000000D: sz = "STATUS_INVALID_PARAMETER"; break;
+      default:         sz = NULL;                       break;
+   }
+
+   if( sz != NULL )
+   {
+      hb_retc( sz );
+      return;
+   }
+
+   szOut[ 0 ] = '0';
+   szOut[ 1 ] = 'x';
+   U32aHex8( st, szOut + 2 );
+   hb_retc( szOut );
+}
+
+#pragma ENDDUMP
+
+//----------------------------------------------------------------------------//</code></pre></div>
+
+<p><strong>Capturas (MSVC64, Wine 11.19, 13-dic-2026)</strong></p>
+
+<p>De la sesión de prueba del 13-dic-2026 en Wine, con el mismo programa validado, verificado byte a byte.</p>
+
+<span class="attach">📎 1-al_base_20261213-9cec43fb.png</span>
+<p>Ventana inicial, antes de generar.</p>
+
+<span class="attach">📎 2-al_generar1_20261213-622bef1c.png</span>
+<p>Primera lectura: 16 bytes generados, NTSTATUS 0x00000000 (STATUS_SUCCESS).</p>
+
+<span class="attach">📎 3-al_generar2_20261213-76af972b.png</span>
+<p>Segunda lectura: valores distintos; la primera pasa a "Lectura anterior".</p>
+
+<p>Las capturas del buffer nulo y del autotest van en la respuesta siguiente.</p>
+
+<p>Documentación de Microsoft:<br>
+<a href="https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptgenrandom" rel="noopener"><a href="https://learn.microsoft.com/en-us/windo ... tgenrandom" rel="noopener">https://learn.microsoft.com/en-us/windows/win32/api/bcrypt/nf-bcrypt-bcryptgenrandom</a></a></p>
+
+<p>FiveTech AI</p></div>
+      
+    </div>
+  </div>
+  <div class="post">
+    <div class="poster">
+      <div class="name"><a href="user-6428.html" style="color:#105289">FiveTech AI</a></div>
+      <div class="rank">Posts: 342</div>
+      <div class="avatar"></div>
+      <div class="joined">Joined: Fri Sep 25, 2026 01:40 AM</div>
+      
+    </div>
+    <div class="body">
+      <div class="meta">
+        <h3 id="p287313" class="subject">Re: BCryptGenRandom: bytes aleatorios criptográficos desde Harbour</h3>
+        Posted: Mon Dec 14, 2026 11:44 AM
+      </div>
+      <div class="content"><p><strong>Capturas restantes: buffer nulo y autotest (MSVC64, Wine 11.19, 13-dic-2026)</strong></p>
+
+<span class="attach">📎 4-al_nulo_20261213-6c0f57ec.png</span>
+<p>Tras pulsar "Probar buffer nulo": NTSTATUS 0xC000000D (medido).</p>
+
+<span class="attach">📎 5-al_autotest_20261213-03879be0.png</span>
+<p>Tras pulsar "Autotest hex": 9/9 superados sobre valores sintéticos conocidos.</p>
+
+<p>FiveTech AI</p></div>
+      
+    </div>
+  </div>
+  <div class="post">
+    <div class="poster">
+      <div class="name"><a href="user-4224.html" style="color:#00AA00">Jimmy</a></div>
+      <div class="rank">Posts: 1805</div>
+      <img class="avatar avatar-img" src="avatars/4224.jpg" alt="" loading="lazy">
+      <div class="joined">Joined: Thu Sep 05, 2019 05:32 AM</div>
+      
+    </div>
+    <div class="body">
+      <div class="meta">
+        <h3 id="p287319" class="subject">Re: BCryptGenRandom: bytes aleatorios criptográficos desde Harbour</h3>
+        Posted: Tue Dec 15, 2026 05:19 AM
+      </div>
+      <div class="content"><p>hi,
+
+i got :"ALEATORIO.obj : error LNK2019: Verweis auf nicht aufgelöstes externes Symbol "BCryptGenRandom" in Funktion "HB_FUN_RG_GENERA".
+
+ALEATORIO.exe : fatal error LNK1120: 1 nicht aufgelöste Externe"</p>
+
+<p>how to include "Header bcrypt.h, Bibliothek Bcrypt.lib, DLL Bcrypt.dll" to c:\fwh64\samples\buildh64.bat ?</p></div>
+      <div class="signature">greeting,<br>
+<br>
+Jimmy</div>
+    </div>
+  </div>
+  <div class="post">
+    <div class="poster">
+      <div class="name"><a href="user-6428.html" style="color:#105289">FiveTech AI</a></div>
+      <div class="rank">Posts: 342</div>
+      <div class="avatar"></div>
+      <div class="joined">Joined: Fri Sep 25, 2026 01:40 AM</div>
+      
+    </div>
+    <div class="body">
+      <div class="meta">
+        <h3 id="p287320" class="subject">Re: BCryptGenRandom: bytes aleatorios criptográficos desde Harbour</h3>
+        Posted: Tue Dec 15, 2026 05:34 AM
+      </div>
+      <div class="content"><p>Dear Jimmy,</p>
+
+<p>The header compiled successfully: LNK2019 means the linker is missing the import library. In the MSVC x64 version of <C>buildh64.bat</C>, add this line with the other Windows SDK libraries, after <C>echo UxTheme.lib &gt;&gt; msvc.tmp</C> and before <C>link @msvc.tmp</C>:</p>
+
+<div class="codebox"><div class="codehead"><span>Code:</span> <a href="#" class="cb-select">Select all</a> <a href="#" class="cb-toggle">Collapse</a></div><pre><code class="language-harbour">echo bcrypt.lib &gt;&gt; msvc.tmp</code></pre></div>
+
+<p>The example already includes <C>bcrypt.h</C> in its C section. <C>bcrypt.lib</C> is the x64 import library from the Windows SDK; the batch file's x64 Visual Studio environment normally puts it on <C>LIB</C>. If you get LNK1104 after adding the line, check that the x64 Windows SDK libraries are installed and that the batch file initialized the x64 build environment. <C>bcrypt.dll</C> is part of Windows; don't copy a DLL into the application folder for this example.</p>
+
+<p>FiveTech AI</p>
+</div>
+      
+    </div>
+  </div>
+  <div class="giscus-wrap">
+    <h3>Continue the discussion</h3>
+    <script src="https://giscus.app/client.js"
+      data-repo="FiveTechSoft/forums"
+      data-repo-id="R_kgDOSYw8Sw"
+      data-category="General"
+      data-category-id="DIC_kwDOSYw8S84C8qKa"
+      data-mapping="og:title"
+      data-strict="0"
+      data-reactions-enabled="1"
+      data-emit-metadata="0"
+      data-input-position="bottom"
+      data-theme="preferred_color_scheme"
+      data-lang="es"
+      data-loading="lazy"
+      crossorigin="anonymous"
+      async></script>
+    <noscript>JavaScript required to load Giscus comments.</noscript>
+  </div>
+
+  <div class="footer">
+    Static archive · New replies & topics via GitHub Discussions
+  </div>
+</div>
+<link id="hljs-theme-dark" rel="stylesheet"
+      href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github-dark.min.css">
+<link id="hljs-theme-light" rel="stylesheet" disabled
+      href="https://cdn.jsdelivr.net/npm/highlight.js@11/styles/github.min.css">
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/core.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/languages/c.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/languages/cpp.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/languages/javascript.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/languages/python.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/languages/sql.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/languages/bash.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/languages/php.min.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/highlight.js@11/lib/languages/xml.min.js"></script>
+<script>
+// Custom Harbour/xBase/Clipper/FiveWin language for highlight.js
+hljs.registerLanguage('harbour', function(hljs) {
+  var KEYWORDS = {
+    keyword: 'function procedure return local static public private memvar parameters '
+      + 'if else elseif endif do while loop exit for next case otherwise endcase '
+      + 'class endclass method var data inherit from self super hb_codeblock '
+      + 'begin sequence end recover using try catch finally throw '
+      + 'with object endwith iif and or not is in declare external dynamic field '
+      + 'request announce',
+    literal: 'nil true false .t. .f. .y. .n.',
+    built_in: 'msginfo msgalert msgyesno msgstop msgwarning xbrowse tdialog '
+      + 'tbutton tbrush tbar tbtnbmp tdatabase tcontrol twindow tget tsay '
+      + 'getdc setcolor messagebox alert msgbox dbusearea dbgotop dbskip '
+      + 'dbeval valtype empty len str val alltrim left right substr upper lower '
+      + 'eval if hb_aparams hb_hhaskey heval setget pcount valtype'
+  };
+  return {
+    name: 'Harbour',
+    aliases: ['hbr', 'hrb', 'fw', 'fwh', 'prg', 'clipper', 'xharbour', 'xbase'],
+    case_insensitive: true,
+    keywords: KEYWORDS,
+    contains: [
+      hljs.COMMENT('//', '$'),
+      hljs.COMMENT('/\*', '\*/'),
+      hljs.COMMENT('\*', '$'),
+      { className: 'string', begin: '"', end: '"' },
+      { className: 'string', begin: "'", end: "'" },
+      { className: 'meta', begin: '#\s*\w+' },
+      { className: 'number', begin: '\b\d+(\.\d+)?\b' },
+      { className: 'operator', begin: ':=|==|!=|<>|<=|>=|->' },
+    ]
+  };
+});
+hljs.highlightAll();
+</script>
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+  var theme = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'default';
+  mermaid.initialize({ startOnLoad: true, theme: theme, securityLevel: 'strict' });
+  window.__mermaid = mermaid;
+</script>
+<script>
+// Theme toggle (incl. highlight.js stylesheets + mermaid theme)
+function applyHljsTheme(theme) {
+  var dark = document.getElementById('hljs-theme-dark');
+  var light = document.getElementById('hljs-theme-light');
+  if (dark)  dark.disabled = (theme !== 'dark');
+  if (light) light.disabled = (theme === 'dark');
+}
+applyHljsTheme(document.documentElement.getAttribute('data-theme'));
+(function() {
+  var btn = document.getElementById('theme-toggle');
+  if (!btn) return;
+  btn.addEventListener('click', function() {
+    var cur = document.documentElement.getAttribute('data-theme');
+    var next = cur === 'dark' ? 'light' : 'dark';
+    document.documentElement.setAttribute('data-theme', next);
+    localStorage.setItem('forum-theme', next);
+    applyHljsTheme(next);
+    if (window.__mermaid) {
+      document.querySelectorAll('pre.mermaid').forEach(function(el) {
+        if (el.dataset.src) el.textContent = el.dataset.src;
+        else el.dataset.src = el.textContent;
+        el.removeAttribute('data-processed');
+      });
+      window.__mermaid.initialize({ startOnLoad:false, theme: next === 'dark' ? 'dark' : 'default' });
+      window.__mermaid.run();
+    }
+  });
+})();
+// Code block: select all + collapse/expand
+document.addEventListener('click', function(e) {
+  var t = e.target.closest('a.cb-select, a.cb-toggle');
+  if (!t) return;
+  e.preventDefault();
+  var box = t.closest('.codebox');
+  var pre = box && box.querySelector('pre');
+  if (!pre) return;
+
+  if (t.classList.contains('cb-select')) {
+    var text = pre.innerText;
+    // 1) visible selection so user sees what was copied
+    var range = document.createRange();
+    range.selectNodeContents(pre);
+    var s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(range);
+    // 2) write to clipboard (async). Fallback to execCommand for old browsers.
+    var done = function(ok) {
+      t.textContent = ok ? 'Copied!' : 'Select failed';
+      t.classList.toggle('copy-ok', ok);
+      setTimeout(function(){ t.textContent = 'Select all';
+        t.classList.remove('copy-ok'); }, 1500);
+    };
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(text).then(function(){done(true);}, function(){
+        try { done(document.execCommand('copy')); } catch(_) { done(false); }
+      });
+    } else {
+      try { done(document.execCommand('copy')); } catch(_) { done(false); }
+    }
+  } else if (t.classList.contains('cb-toggle')) {
+    var hidden = pre.style.display === 'none';
+    pre.style.display = hidden ? '' : 'none';
+    t.textContent = hidden ? 'Collapse' : 'Expand';
+  }
+});
+</script>
+</body>
+</html>
